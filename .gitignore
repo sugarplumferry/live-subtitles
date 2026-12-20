@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+bin/
+models/
+config.json
+*-Frag*
+*.part

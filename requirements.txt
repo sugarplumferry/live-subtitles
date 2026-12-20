@@ -1,0 +1,8 @@
+onnx-asr[hub]==0.13.0
+onnxruntime-gpu[cuda,cudnn]==1.32.0
+PyAudioWPatch==0.2.12.9
+soxr==1.2.0
+opencc-python-reimplemented==0.1.7
+numpy
+PySide6-Essentials==6.12.1
+yt-dlp[default]

@@ -1,0 +1,32 @@
+# 詞彙表：英文 = 中文。同一行可以用 | 加上常聽錯的寫法。
+# 只有本機翻譯模型會用到；改完後重新按「開始」生效。
+# 人名、遊戲角色、實況主的口頭禪都可以加。
+
+# 實況常用
+clutch = 神級操作
+throwing | throw the game = 送頭
+GG = GG
+speedrun = 速通
+no cap = 不唬爛
+chat = 聊天室
+
+# 英雄聯盟
+Kog'Maw | Cockmaw | Cockmore | Kokmo = 寇格魔
+Skarner | Scarner = 史加納
+Talon = 塔隆
+gank = gank
+ult = 大招
+cleanse = 淨化
+prio | prios = 線權
+GP | Gangplank = 剛普朗克
+heal | eel = 治癒
+shutdown = 懸賞金
+freezing | freeze = 控線
+gapped = 被打爆
+pinged = 被標記
+KP = 擊殺參與率
+
+# Slay the Spire
+Slay the Spire | Spire = 殺戮尖塔
+ascension = 進階難度
+Balatro | Bellatro = 小丑牌
