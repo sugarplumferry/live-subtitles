@@ -32,7 +32,7 @@ You need:
 ```bat
 git clone https://github.com/sugarplumferry/live-subtitles.git
 cd live-subtitles
-start.cmd
+.\start.cmd
 ```
 
 The first run downloads about 7 GB in total: Python packages, llama.cpp, the translation model, and the speech model when you first press **Start**. After that, double-click `start.cmd`, press **Start** and play something in English.
