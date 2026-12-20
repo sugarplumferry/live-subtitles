@@ -6,9 +6,9 @@ It captures the system's audio output directly, so there is no microphone and no
 
 ## Demo
 
-[![Demo video: subtitles over a NASA station tour, next to the main window](docs/demo.jpg)](docs/demo.mp4)
+https://github.com/user-attachments/assets/b1739e75-516a-443f-aa77-bdd9a0a89586
 
-Click the picture to watch (48 s, with sound). It shows a real run with the default small translation model and a pasted YouTube URL. The app's output was laid over the footage afterwards, with its original timing. Footage: [NASA](https://www.youtube.com/watch?v=tBVUTFPate0). NASA does not endorse this project.
+48 s, with sound ([file](docs/demo.mp4)). It shows a real run with the default small translation model and a pasted YouTube URL. The app's output was laid over the footage afterwards, with its original timing. Footage: [NASA](https://www.youtube.com/watch?v=tBVUTFPate0). NASA does not endorse this project.
 
 ## What it does
 
