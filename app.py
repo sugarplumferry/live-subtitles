@@ -43,6 +43,8 @@ def load_config() -> dict:
     if "show" not in saved:                   # 舊版的兩個設定併成一個
         cfg["show"] = ("en" if saved.get("quality") == "off" else
                        "both" if saved.get("show_en", True) else "zh")
+    if cfg["quality"] == "off":               # 舊版用它代表只看原文；現在翻譯一直開著，切換才不用重開
+        cfg["quality"] = "auto"
     if cfg["ui"] not in [v for _, v in UIS]:
         cfg["ui"] = system_language()
     if cfg["style"] not in [v for _, v in LOOKS]:
@@ -331,7 +333,6 @@ class Window(QMainWindow):
 
         v.addSpacing(10)
         outer, box = v, QWidget()             # 只有原文時整區停用
-        self.tr_box = box
         v = QVBoxLayout(box)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(6)
@@ -355,7 +356,6 @@ class Window(QMainWindow):
         words.clicked.connect(lambda: os.startfile(GLOSSARY))
         v.addWidget(words)
         outer.addStretch(1)
-        box.setEnabled(self.cfg["show"] != "en")
 
         self.drawer = QScrollArea()
         self.drawer.setObjectName("drawer")
@@ -426,7 +426,7 @@ class Window(QMainWindow):
     def _set(self, key, value):
         if self.cfg[key] == value:
             return
-        old, self.cfg[key] = self.cfg[key], value
+        self.cfg[key] = value
         self.save()
         if key in ("output", "lang", "quality"):
             if self.engine:                   # 這三項要重新載入才會生效
@@ -455,12 +455,8 @@ class Window(QMainWindow):
             self.back.setEnabled(self.cfg["style"] == "cinema")
             self.overlay.restyle()
             if key == "show":
-                self.tr_box.setEnabled(value != "en")
                 for r in self.history:
                     r["w"].show_row(r, value)
-                if self.engine and "en" in (old, value):   # 載入或卸下翻譯模型
-                    self.stop()
-                    self.start()
 
     def save(self):
         try:
@@ -489,7 +485,7 @@ class Window(QMainWindow):
         c = self.cfg
         self.used_url = self._url()
         self.engine = Engine(Settings(c["output"] or None, "auto", c["lang"],
-                                      "off" if c["show"] == "en" else c["quality"], c["topic"],
+                                      c["quality"], c["topic"],
                                       self.used_url,
                                       c["stable"]),
                              lambda kind, data: self.bridge.event.emit(gen, kind, data))

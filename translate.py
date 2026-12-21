@@ -239,6 +239,17 @@ def make_backend(choice: str, target: str, emit):
     return b
 
 
+def agreed(shown: str, before: str, now: str) -> str:
+    """講到一半的中文只顯示前後兩次譯文開頭相同的部分，已經顯示的字在定稿前不再改。
+
+    每次都是整句重翻，直接顯示會整句跳來跳去：實測每 100 字會改掉 107 字，這樣做剩 6 字，
+    代價是第一段中文晚約 0.5 秒出現。
+    """
+    n = next((i for i, (a, b) in enumerate(zip(before, now)) if a != b), min(len(before), len(now)))
+    same = now[:n].rstrip("。！？….!? ")       # 句子還沒完，句尾標點不可信
+    return same if same.startswith(shown) else shown
+
+
 class TranslateWorker(threading.Thread):
     """定稿依序翻、一句不漏；暫時譯文只翻最新的，而且讓路給定稿。"""
 
@@ -252,6 +263,7 @@ class TranslateWorker(threading.Thread):
         self._cv = threading.Condition()
         self._halt = False
         self._last_partial = 0.0
+        self._draft = (None, "", "")          # 講到一半的句子：編號、上一次譯文、已經顯示的部分
 
     def final(self, sid, text):
         with self._cv:
@@ -307,6 +319,12 @@ class TranslateWorker(threading.Thread):
                     self.emit("final_zh", {"id": sid, "zh": zh})
                 else:
                     self._last_partial = time.monotonic()
-                    self.emit("partial_zh", {"id": sid, "zh": zh})
+                    old, before, shown = self._draft
+                    if old != sid:
+                        before = shown = ""
+                    text = agreed(shown, before, zh)
+                    self._draft = (sid, zh, text)
+                    if text != shown:
+                        self.emit("partial_zh", {"id": sid, "zh": text})
         finally:
             self.b.close()

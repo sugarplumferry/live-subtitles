@@ -35,6 +35,10 @@ QUERY, TRACK = 4.0, 1.2   # 全域搜尋、持續追蹤時拿來比對的長度
 TRACK_MATCH, FIND_MATCH, FIND_MAYBE = 0.22, 0.42, 0.18
 QUIET, SILENT = 0.003, 0.0005
 SAFE_LEAD = 5.0           # 直播至少要領先這麼多秒，字幕才來得及
+PAUSE = 0.12              # 完全沒聲音這麼久就當作暫停
+NEAR, NEAR_QUERY = 30.0, 1.0              # 跳轉後先在前後這麼多秒內，拿最後這麼長的聲音找
+NEAR_MATCH, NEAR_MAYBE = 0.45, 0.25
+FRESH, FRESH_SPAN, FRESH_MATCH = 0.5, 12.0, 0.3              # 每 0.1 秒拿最後這麼長的聲音，跟前後這麼多秒比
 
 
 # ------------------------------------------------------------------ 抓聲音
@@ -193,18 +197,25 @@ def condense(audio: np.ndarray) -> np.ndarray:
     return (x / max(float(np.abs(x).max()), 1e-12)).astype(np.float32)
 
 
-def match(q: np.ndarray, x: np.ndarray) -> tuple[int, float]:
-    """condense 過的 q 在 x 裡最像的位置和正規化相關係數。"""
+def scores(q: np.ndarray, x: np.ndarray) -> np.ndarray:
+    """condense 過的 q 放在 x 每個位置的正規化相關係數。"""
     last = len(x) - len(q)
     if last < 0:
-        return 0, 0.0
+        return np.zeros(0)
     m = 1 << int(np.ceil(np.log2(len(x))))
     c = np.fft.irfft(np.fft.rfft(x, m) * np.conj(np.fft.rfft(q, m)), m)[:last + 1]
     e = np.concatenate([[0.0], np.cumsum(x.astype(np.float64) ** 2)])
     energy = e[len(q):] - e[:last + 1]
-    score = c / np.sqrt(np.maximum(energy, max(energy.max() * 1e-4, 1e-9)) * max(float((q ** 2).sum()), 1e-9))
-    k = int(np.argmax(score))
-    return k, float(score[k])
+    return c / np.sqrt(np.maximum(energy, max(energy.max() * 1e-4, 1e-9)) * max(float((q ** 2).sum()), 1e-9))
+
+
+def match(q: np.ndarray, x: np.ndarray) -> tuple[int, float]:
+    """condense 過的 q 在 x 裡最像的位置和正規化相關係數。"""
+    s = scores(q, x)
+    if not len(s):
+        return 0, 0.0
+    k = int(np.argmax(s))
+    return k, float(s[k])
 
 
 def correlate(query: np.ndarray, audio: np.ndarray) -> tuple[int, float]:
@@ -227,19 +238,38 @@ class Locator(threading.Thread):
         self.silent = True
         self._chunks: list[np.ndarray] = []   # condense 過的影片，每 CHUNK 秒一段
         self._maybe: float | None = None
+        self._near_maybe: float | None = None
         self._pool = ThreadPoolExecutor(4)
         self._ring = np.zeros(0, np.float32)
         self._t_end = time.monotonic()
         self._lock = threading.Lock()
         self._halt = threading.Event()
+        self._hush = 0                        # 結尾連續完全無聲的取樣數
+        self.paused_at: float | None = None   # 完全沒聲音時，時鐘停在這個時間
+        self.doubt = False                    # 最近的聲音對不上：可能剛跳轉，先別出新字幕
 
     def feed(self, x: np.ndarray):
         with self._lock:
             self._ring = np.concatenate([self._ring, x])[-40 * SR:]
-            self._t_end = time.monotonic()
+            self._t_end = now = time.monotonic()
+            loud = np.flatnonzero(np.abs(x) > SILENT)
+            if len(loud):
+                self._hush = len(x) - 1 - int(loud[-1])
+                if self.paused_at is not None:    # 又有聲音：從停下的地方接著走
+                    if self.offset is not None:
+                        self.offset -= now - self._hush / SR - self.paused_at
+                    self.paused_at = None
+            else:
+                self._hush += len(x)
+                # 瀏覽器暫停時就不送聲音了。不等比對失敗，時鐘先停在聲音斷掉的地方，
+                # 才不會在暫停時跑出下一句。影片本身的靜音也會停，有聲音時再對一次就好
+                if self.paused_at is None and self._hush >= PAUSE * SR:
+                    self.paused_at = now - self._hush / SR
 
     def now(self) -> float | None:
-        return time.monotonic() + self.offset if self.locked else None
+        if not self.locked:
+            return None
+        return (self.paused_at if self.paused_at is not None else time.monotonic()) + self.offset
 
     def stop(self):
         self._halt.set()
@@ -251,18 +281,67 @@ class Locator(threading.Thread):
             return self._ring[max(0, end - int(seconds * SR)):max(0, end)], self._t_end - back
 
     def run(self):
-        miss = 0
-        while not self._halt.wait(.3):
+        miss, n = 0, 0
+        while not self._halt.wait(.1):
+            if self.paused_at is not None:    # 暫停中，沒東西可比
+                continue
+            # 完整比對要 1 秒以上的聲音，跳轉後要一陣子才發現；這段時間舊位置的時鐘
+            # 還在走，會跑出不該出現的下一句。所以先用最後半秒快速檢查
+            fresh = self._fresh() if self.locked else True
+            if fresh is not None:             # 太小聲判斷不了，就維持上一次的判斷
+                self.doubt = not fresh
+            n += 1
+            if n % 3:
+                continue
             if self.locked and self._track():
                 miss = 0
                 self._prepare()
                 continue
             miss += 1
+            # 多半是使用者往前後跳了幾秒：先在附近找，比整支影片找快很多
+            if self.offset is not None and not self.src.live and self._near():
+                miss = 0
+                continue
             if self.locked and miss < 2:
                 continue
             self.locked = False               # 對不上就先停字幕，不要繼續播舊位置的
             if not self._search():
                 self._prepare()
+
+    def _fresh(self) -> bool | None:
+        q, t = self._tail(FRESH)
+        if len(q) < FRESH * SR * .9 or rms(q) < QUIET:
+            return None
+        pos = t + self.offset
+        audio, a = self.src.get(pos - FRESH - FRESH_SPAN, pos + FRESH_SPAN)
+        s = scores(condense(q), condense(audio))
+        if len(s) < 2 * SR // 4:
+            return True
+        # 分數低、而且附近別處更像，才算跳走了。只看分數的話，遊戲聲或別人講話也會讓分數變低
+        k = int(round((pos - FRESH - a) * SR / 4))       # q 該在的位置
+        here = s[max(0, k - SR // 40):k + SR // 40 + 1]  # 前後 0.1 秒
+        rest = np.concatenate([s[:max(0, k - SR // 10)], s[k + SR // 10:]])
+        if not len(here) or not len(rest):
+            return True
+        return not (here.max() < FRESH_MATCH and rest.max() > here.max())
+
+    def _near(self) -> bool:
+        q, t = self._tail(NEAR_QUERY)
+        if len(q) < NEAR_QUERY * SR * .9 or rms(q) < SILENT:
+            return False
+        guess = t + self.offset
+        audio, a = self.src.get(guess - NEAR, guess + NEAR)
+        if len(audio) < 2 * len(q):
+            return False
+        k, score = correlate(q, audio)
+        new = a + (k + len(q)) / SR - t
+        maybe, self._near_maybe = self._near_maybe, new if score >= NEAR_MAYBE else None
+        if score >= NEAR_MATCH or (maybe is not None and abs(new - maybe) < .05):
+            # 找到的還是原來的位置（聲音裡多半還混著跳轉前的），就不算重新對上
+            self.doubt = self.doubt and abs(new - self.offset) < .3
+            self.offset, self.locked = new, True
+            return True
+        return False
 
     def _prepare(self):
         """影片整支分段先算好，使用者跳轉時才能馬上找到。一次只算一段。"""
@@ -307,6 +386,8 @@ class Locator(threading.Thread):
             maybe, self._maybe = self._maybe, pos - t if score >= FIND_MAYBE else None
             if score >= FIND_MATCH or (score >= FIND_MAYBE and maybe is not None
                                        and abs(pos - t - maybe) < .05):
+                same = self.offset is not None and abs(pos - t - self.offset) < .3
+                self.doubt = self.doubt and same
                 self.offset, self.locked = pos - t, True
                 return True
         return False
@@ -506,7 +587,7 @@ class Ahead:
             if time.monotonic() - told > 1.0:
                 told = time.monotonic()
                 warned = self._report(pos, warned)
-            if pos is None:
+            if pos is None or self.loc.doubt:
                 continue
             jumped = prev is None or not -1 < pos - prev < time.monotonic() - at + 1
             if jumped:
@@ -515,7 +596,10 @@ class Ahead:
                 due = [c for c in self.cues if c.start - .1 <= pos < max(c.end, c.start + 1) + 1.0
                        and not any(c is s for s in shown)]
             due.sort(key=lambda c: c.start)
-            for c in due[-1:] if jumped else due:
+            if jumped:                        # 只顯示最新的一句，前面的也算顯示過，不要晚一步又冒出來
+                shown.extend(due[:-1])
+                due = due[-1:]
+            for c in due:
                 sid += 1
                 shown.append(c)
                 self.emit("final", {"id": sid, "en": c.en, "t": c.end, "audio_end": c.end})

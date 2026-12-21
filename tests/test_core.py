@@ -3,10 +3,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
-from ahead import FIND_MATCH, TRACK_MATCH, correlate, split_cues
+from ahead import FIND_MATCH, TRACK_MATCH, Locator, correlate, split_cues
 from engine import FILLER, WHOLE, drop_echo, find_cut
 from i18n import EN, T, again, set_language
-from translate import LocalLLM, TranslateWorker, build_prompt, fitting, glossary_hits
+from translate import LocalLLM, TranslateWorker, agreed, build_prompt, fitting, glossary_hits
 
 
 class Cut(unittest.TestCase):
@@ -102,9 +102,30 @@ class Translate(unittest.TestCase):
         w = TranslateWorker(B(), "", lambda k, d: ev.append((k, d["id"])))
         for i in range(5):
             w.partial(i, "a b c d"); w.final(i, "a b c d")
-        w.partial(5, "a b c d")
-        w.start(); time.sleep(.5); w.stop(); w.join()
+        w.start(); time.sleep(.2)
+        w.partial(5, "a b c d"); time.sleep(.2)      # 第一次還沒有東西可以比對，不顯示
+        w.partial(5, "a b c d e"); time.sleep(.2); w.stop(); w.join()
         self.assertEqual(ev, [("final_zh", i) for i in range(5)] + [("partial_zh", 5)])
+
+    def test_draft_only_grows(self):
+        self.assertEqual(agreed("", "", "他就像那個。"), "")
+        self.assertEqual(agreed("", "他就像那個。", "他就像是究極的存在。"), "他就像")
+        self.assertEqual(agreed("他就像", "他就像是究極的存在。", "他就像是究極的吸血鬼。"), "他就像是究極的")
+        self.assertEqual(agreed("他就像是究極的", "你好", "你好嗎"), "他就像是究極的")
+        self.assertEqual(agreed("", "你好。", "你好。"), "你好")
+
+
+class Pause(unittest.TestCase):
+    def test_clock_stops_on_silence_and_resumes_there(self):
+        loc = Locator(None)
+        loc.offset, loc.locked = 100.0 - time.monotonic(), True
+        loc.feed(np.full(1600, .1, np.float32))
+        loc.feed(np.zeros(3200, np.float32))          # 0.2 s 完全無聲：瀏覽器暫停了
+        held = loc.now()
+        time.sleep(.3)
+        self.assertEqual(loc.now(), held)
+        loc.feed(np.full(160, .1, np.float32))         # 又有聲音：從停下的地方接著走
+        self.assertAlmostEqual(loc.now(), held, delta=.05)
 
 
 class Language(unittest.TestCase):

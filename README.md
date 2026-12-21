@@ -13,10 +13,10 @@ https://github.com/user-attachments/assets/b1739e75-516a-443f-aa77-bdd9a0a89586
 ## What it does
 
 - **Floating subtitles** that stay on top of other windows. Drag to move, pull the left or right edge to resize, or lock them so clicks pass through.
-- **Listens ahead.** Paste a YouTube or Twitch URL and keep watching in your browser as usual. The app fetches the audio itself, translates it in advance, then finds your position by matching the sound your PC is playing. Subtitles line up with the speech, and it re-syncs after you seek or pause (usually 2–3 s).
+- **Listens ahead.** Paste a YouTube or Twitch URL and keep watching in your browser as usual. The app fetches the audio itself, translates it in advance, then finds your position by matching the sound your PC is playing. Subtitles line up with the speech. After a jump of a few seconds it is back in sync in about 1 s (median of 40 test jumps), and when you pause, the subtitles stop with the video instead of running on to the next line.
 - **Works without a URL too.** It then just listens, and a translated sentence appears roughly 0.6–0.7 s after the speaker finishes (RTX 4070 Ti, two test clips).
-- **Full sentences or as spoken.** Show each sentence once it is final, or update it word by word.
-- **Show both languages, only the translation, or only the original.**
+- **Full sentences or as spoken.** Show each sentence once it is final, or let it grow while the speaker is still talking. Words already shown stay put until the sentence is final.
+- **Show both languages, only the translation, or only the original**, and switch at any time without a reload. Translation keeps running in the background, so every line already has its Chinese when you switch back.
 - **Glossary and topic.** Add names and slang to `glossary.txt`, and say what you're watching, to help the local model choose the right words.
 - **Interface in English or Chinese**, switchable in Settings. Subtitles can also be translated to Japanese or Korean.
 
