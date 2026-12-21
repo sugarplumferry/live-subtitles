@@ -6,9 +6,9 @@ It captures the system's audio output directly, so there is no microphone and no
 
 ## Demo
 
-https://github.com/user-attachments/assets/b1739e75-516a-443f-aa77-bdd9a0a89586
+https://github.com/user-attachments/assets/8e53ac7d-0075-40a0-8c6c-be6b72e5cf5b
 
-48 s, with sound ([file](docs/demo.mp4)). It shows a real run with the default small translation model and a pasted YouTube URL. The app's output was laid over the footage afterwards, with its original timing. Footage: [NASA](https://www.youtube.com/watch?v=tBVUTFPate0). NASA does not endorse this project.
+56 s, with sound ([file](docs/demo.mp4)). A real run with the default small translation model and a pasted YouTube URL: playing, jumping back 5 s, pausing, and switching to the original text and back. The playback was scripted, and the app's output was laid over the same footage afterwards with its original timing. Footage: [NASA](https://www.youtube.com/watch?v=tBVUTFPate0). NASA does not endorse this project.
 
 ## What it does
 
